@@ -69,11 +69,13 @@ async function api(method, body) {
     try {
       const r = await request(method, body);
       if (r.stopped || stopping) throw new Halt('Зупинено');
+      api.lastMs = r.ms; // тривалість на сервері: повільна порожня відповідь = сервер не встиг (≈30 с)
       if ([401, 403, 429].includes(r.status)) throw new Halt('Сервер обмежив доступ: HTTP ' + r.status + '. Зупинено, щоб не отримати блокування. Спробуйте пізніше.');
       if (r.status !== 200) throw Error((r.error || 'HTTP ' + r.status) + (r.text ? ': ' + r.text.slice(0, 200) : ''));
       let d = JSON.parse(r.text).d; if (typeof d === 'string' && /^[\[{]/.test(d.trim())) d = JSON.parse(d);
       // Діагностика: що саме відповів сервер, коли сторінка або лічильник порожні.
-      if ((method === 'GetPersonList' && !(Array.isArray(d) && d.length)) || (method === 'GetCount' && !Number(d)))
+      // Повільні (≈30 с) порожні відповіді — це тайм-аут сервера; їх обробляє ядро (повтор / поділ на розділи).
+      if (!(r.ms >= 20000) && ((method === 'GetPersonList' && !(Array.isArray(d) && d.length)) || (method === 'GetCount' && !Number(d))))
         log(`  [діагностика] ${method} ${JSON.stringify(body)} → HTTP ${r.status}, ${r.text.length} байт: ${r.text.slice(0, 300)}${r.ms != null ? `; ${Math.round(r.ms / 1000)} с` : ''}`);
       return d;
     } catch (e) {
@@ -173,7 +175,7 @@ $('run').onclick = async () => {
     const msg = r.finished ? `Готово: ${list ? 'усі рядки списку перевірено' : 'нових імен не залишилось'}. Записів: ${r.records}. Файл Persons.csv у теці ${dir.name}.` + (r.failed ? ` Не вдалося перевірити імен: ${r.failed} — натисніть «Почати / продовжити» ще раз пізніше.` : '') + (r.partial ? ` Частково отримано імен: ${r.partial} — натисніть «Почати / продовжити» ще раз, щоб дозібрати.` : '') : `Зупинено. Зібрано записів: ${r.records}. Натисніть «Почати / продовжити», щоб продовжити.`;
     log(msg); status(msg);
   } catch (e) {
-    const msg = e instanceof Halt && stopping ? 'Зупинено. Натисніть «Почати / продовжити», щоб продовжити.' : 'Помилка: ' + e.message;
+    const msg = stopping ? 'Зупинено. Натисніть «Почати / продовжити», щоб продовжити.' : 'Помилка: ' + e.message;
     log(msg); status(msg);
   } finally {
     running = false; $('run').disabled = false; $('stop').disabled = true; $('pick').disabled = false; $('target').disabled = false; $('surnames').disabled = false; $('list').disabled = false; $('synonyms').disabled = false; for (const r of document.querySelectorAll('input[name=kind]')) r.disabled = false;

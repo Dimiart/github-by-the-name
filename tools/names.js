@@ -35,11 +35,12 @@ async function api(method, body) {
     try {
       const headers = { 'Content-Type': 'application/json', Accept: 'application/json, text/plain, */*', Origin: 'https://collections.arolsen-archives.org', Referer: 'https://collections.arolsen-archives.org/' };
       if (jar.size) headers.Cookie = [...jar].map(([k, v]) => k + '=' + v).join('; ');
+      const t0 = Date.now();
       const r = await fetch(HOST + '/ITS-WS.asmx/' + method, { method: 'POST', redirect: 'error', headers, body: JSON.stringify(body), signal: AbortSignal.timeout(300000) });
       next = Date.now() + GAP; keepCookies(r);
       if ([401, 403, 429].includes(r.status)) throw new Halt('Сервер обмежив доступ: HTTP ' + r.status + '. Зупинено, щоб не отримати блокування.');
       if (!r.ok) throw Error('HTTP ' + r.status);
-      let d = (await r.json()).d; if (typeof d === 'string' && /^[\[{]/.test(d.trim())) d = JSON.parse(d); return d;
+      let d = (await r.json()).d; api.lastMs = Date.now() - t0; if (typeof d === 'string' && /^[\[{]/.test(d.trim())) d = JSON.parse(d); return d;
     } catch (e) {
       next = Date.now() + GAP;
       if (e instanceof Halt) throw e;

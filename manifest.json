@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Arolsen Names Search (unofficial)",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "description": "Collect indexed person records from the Arolsen Archives online search by names, for one camp or the whole archive.",
   "host_permissions": [
     "https://collections-server.arolsen-archives.org/*",
