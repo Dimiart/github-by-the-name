@@ -22,7 +22,7 @@ async function api(method, body) {
     if (stopping) throw new Halt('Зупинено');
     await sleepUntil(next);
     if (stopping) throw new Halt('Зупинено');
-    controller = new AbortController(); const timer = setTimeout(() => controller.abort(), 180000);
+    controller = new AbortController(); const timer = setTimeout(() => controller.abort(), 300000);
     try {
       // credentials: 'include' — сервер тримає результат пошуку в сесії (cookie).
       const r = await fetch(HOST + '/ITS-WS.asmx/' + method, { method: 'POST', credentials: 'include', redirect: 'error', headers: { 'Content-Type': 'application/json', Accept: 'application/json, text/plain, */*' }, body: JSON.stringify(body), signal: controller.signal });
@@ -34,7 +34,7 @@ async function api(method, body) {
       if (stopping) throw new Halt('Зупинено');
       errors++; $('errors').textContent = errors;
       if (fail >= PAUSES.length) throw Error(method + ': ' + (e.name === 'AbortError' ? 'тайм-аут' : e.message) + ' — сервер не відновився після всіх пауз');
-      log(`${method}: ${e.name === 'AbortError' ? 'тайм-аут 3 хв' : e.message}. Пауза ${PAUSES[fail]} хв`);
+      log(`${method}: ${e.name === 'AbortError' ? 'тайм-аут 5 хв' : e.message}. Пауза ${PAUSES[fail]} хв`);
       status(`Сервер не відповідає — пауза ${PAUSES[fail]} хв, потім продовження`);
       await sleepUntil(Date.now() + PAUSES[fail] * 60000);
     } finally { clearTimeout(timer); controller = null; next = Date.now() + Number($('gap').value) * 1000; }
@@ -122,7 +122,7 @@ $('run').onclick = async () => {
     };
     const progress = p => { $('records').textContent = p.records.toLocaleString('uk-UA'); $('done').textContent = p.done; $('left').textContent = p.left; if (p.term) status('Шукаю: ' + p.term); };
     const r = await NamesCore.run({ root, api, store, log, stopped: () => stopping, surnames: $('surnames').checked, terms, progress });
-    const msg = r.finished ? `Готово: ${list ? 'усі рядки списку перевірено' : 'нових імен не залишилось'}. Записів: ${r.records}. Файл Persons.csv у теці ${dir.name}.` : `Зупинено. Зібрано записів: ${r.records}. Натисніть «Почати / продовжити», щоб продовжити.`;
+    const msg = r.finished ? `Готово: ${list ? 'усі рядки списку перевірено' : 'нових імен не залишилось'}. Записів: ${r.records}. Файл Persons.csv у теці ${dir.name}.` + (r.failed ? ` Не вдалося перевірити імен: ${r.failed} — натисніть «Почати / продовжити» ще раз пізніше.` : '') + (r.partial ? ` Частково отримано імен: ${r.partial} — натисніть «Почати / продовжити» ще раз, щоб дозібрати.` : '') : `Зупинено. Зібрано записів: ${r.records}. Натисніть «Почати / продовжити», щоб продовжити.`;
     log(msg); status(msg);
   } catch (e) {
     const msg = e instanceof Halt && stopping ? 'Зупинено. Натисніть «Почати / продовжити», щоб продовжити.' : 'Помилка: ' + e.message;

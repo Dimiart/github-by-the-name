@@ -35,7 +35,7 @@ async function api(method, body) {
     try {
       const headers = { 'Content-Type': 'application/json', Accept: 'application/json, text/plain, */*', Origin: 'https://collections.arolsen-archives.org', Referer: 'https://collections.arolsen-archives.org/' };
       if (jar.size) headers.Cookie = [...jar].map(([k, v]) => k + '=' + v).join('; ');
-      const r = await fetch(HOST + '/ITS-WS.asmx/' + method, { method: 'POST', redirect: 'error', headers, body: JSON.stringify(body), signal: AbortSignal.timeout(180000) });
+      const r = await fetch(HOST + '/ITS-WS.asmx/' + method, { method: 'POST', redirect: 'error', headers, body: JSON.stringify(body), signal: AbortSignal.timeout(300000) });
       next = Date.now() + GAP; keepCookies(r);
       if ([401, 403, 429].includes(r.status)) throw new Halt('Сервер обмежив доступ: HTTP ' + r.status + '. Зупинено, щоб не отримати блокування.');
       if (!r.ok) throw Error('HTTP ' + r.status);
@@ -68,5 +68,5 @@ async function api(method, body) {
     },
   };
   const r = await N.run({ root, api, store, log, stopped: () => stopping, surnames: !!flags.surnames, terms });
-  log(r.finished ? `Готово: ${terms ? 'усі рядки списку перевірено' : 'нових імен не залишилось'}. Записів: ${r.records}. Файл: Persons.csv` : 'Зупинено. Запустіть ту саму команду ще раз — продовжить.');
+  log(r.finished ? `Готово: ${terms ? 'усі рядки списку перевірено' : 'нових імен не залишилось'}. Записів: ${r.records}. Файл: Persons.csv` + (r.failed ? ` Не вдалося перевірити імен: ${r.failed} — запустіть ще раз пізніше.` : '') + (r.partial ? ` Частково: ${r.partial}.` : '') : 'Зупинено. Запустіть ту саму команду ще раз — продовжить.');
 })().catch(e => { log(e instanceof Halt && stopping ? 'Зупинено. Запустіть ту саму команду ще раз — продовжить.' : 'ПОМИЛКА: ' + e.message); process.exitCode = 1; });
