@@ -1,0 +1,27 @@
+<!doctype html><html lang="uk"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Arolsen — пошук за іменами</title><link rel="stylesheet" href="style.css"></head><body><main>
+<header><div class="eyebrow">НЕОФІЦІЙНИЙ ІНСТРУМЕНТ · V1.0</div><h1>Arolsen — пошук за іменами</h1><p>Персоналії цілого розділу архіву (наприклад, концтабору) або за вашим списком імен — через пошук сайту. Без сканів.</p></header>
+
+<section><h2>Крок 1. Що шукати</h2>
+ <div class="saveModes"><label><input type="radio" name="kind" value="list" checked> <span><b>Мої імена</b> — шукати лише прізвища/імена з мого списку</span></label><label><input type="radio" name="kind" value="names"> <span><b>Усі імена табору</b> — розширення саме шукає за поширеними іменами (Jan, Josef, Iwan, Pierre…), бере нові імена зі знайдених записів і шукає далі, доки нових не залишиться</span></label></div>
+ <div id="listWrap" hidden><div class="fields"><label>Список — по одному на рядок<textarea id="list" rows="8" placeholder="Kowalski&#10;Nowak&#10;Jan Kowalski&#10;Bloemist"></textarea></label></div>
+  <small>Кожен рядок — окремий пошук, як у полі пошуку на сайті (з варіантами написання). Можна прізвище, ім'я або «Ім'я Прізвище». Пізніше можна дописати нові рядки й натиснути «Почати / продовжити» в ту саму теку — уже знайдені не шукатимуться повторно.</small></div>
+ <h2 style="margin-top:18px">Розділ архіву</h2>
+ <div class="fields"><label>Де шукати: all або номер розділу<input id="target" type="text" value="all" placeholder="all"></label></div>
+ <small id="targetHint">Відкрийте розділ на сайті й скопіюйте кінець адреси: collections.arolsen-archives.org/en/archive/<b>1-1-5</b> — Бухенвальд. Можна вставити всю адресу або числовий DescID (17648).</small>
+ <div class="saveModes" id="surnamesWrap" style="margin-top:12px"><label><input id="surnames" type="checkbox"> Шукати також за прізвищами (повніше, але значно довше)</label></div>
+ <details><summary>Додатково</summary><div class="fields"><label>Мінімальний інтервал між запитами, с<select id="gap"><option value="1">1</option><option value="1.5" selected>1,5</option><option value="3">3</option><option value="5">5</option></select></label></div></details>
+</section>
+
+<section><h2>Крок 2. Тека</h2><div class="actions"><button id="pick" class="secondary">Обрати теку…</button></div><p id="folderLabel" role="status">Теку ще не обрано.</p>
+ <small>У вибраній теці буде створено (або продовжено) підтеку: Arolsen_Names_&lt;DescID&gt; — усі імена розділу; Arolsen_Search_&lt;DescID або all&gt; — мої імена. Щоб продовжити, оберіть ту саму теку ще раз.</small></section>
+
+<section><h2>Крок 3. Збір</h2><div class="actions"><button id="run">Почати / продовжити</button><button id="stop" class="secondary" disabled>Зупинити</button></div>
+ <div class="stats"><div><strong id="records">0</strong><span>Записів</span></div><div><strong id="done">0</strong><span>Імен перевірено</span></div><div><strong id="left">0</strong><span>Імен у черзі</span></div><div><strong id="errors">0</strong><span>Збоїв</span></div></div>
+ <p id="status" role="status">Готово до запуску.</p>
+ <div class="notice info"><strong>Збір триває годинами або днями</strong><p>Не закривайте цю вкладку. Найкраще — тримати її в окремому вікні, не згорнутою: Chrome сповільнює приховані вкладки. Якщо ввімкнено «Економія пам'яті», додайте розширення у винятки (chrome://settings/performance). Persons.csv поповнюється на ходу — його можна відкривати під час збору (копію, щоб не заважати запису).</p></div>
+ <pre id="log" aria-label="Журнал"></pre></section>
+
+<section><h2>Що буде в теці</h2><p><b>Persons.csv</b> — таблиця для Excel (UTF-8, роздільник «;»): прізвище, ім'я, дата й місце народження, номер в'язня, національність, батьки, місце проживання, Signature (з якої справи запис), посилання на документ, FoundBy (за яким ім'ям / рядком списку знайдено).<br><b>persons.jsonl</b> — те саме, один запис на рядок (для аналізу кодом/ШІ).<br><b>state.json, seen.txt, log.txt</b> — службові, для продовження.</p>
+<small>Одна людина часто згадується в кількох документах (транспортний список, картка, книга) — кожна згадка окремий рядок зі своїм документом. Люди, в яких відоме лише ініціал імені, можуть не потрапити — повний обхід по документах робить основне розширення Arolsen Downloader.</small></section>
+<footer>Неофіційний інструмент, не пов'язаний з Arolsen Archives. Дані не надсилаються стороннім сервісам. Умови використання архіву: <a href="https://arolsen-archives.org/en/materials/terms-of-use/" target="_blank" rel="noopener">arolsen-archives.org/en/materials/terms-of-use</a></footer>
+</main><script src="names-core.js"></script><script src="names-app.js"></script></body></html>
