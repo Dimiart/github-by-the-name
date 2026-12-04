@@ -3,8 +3,8 @@
 
 <section><h2>Крок 1. Що шукати</h2>
  <div class="saveModes"><label><input type="radio" name="kind" value="list" checked> <span><b>Мої імена</b> — шукати лише прізвища/імена з мого списку</span></label><label><input type="radio" name="kind" value="names"> <span><b>Усі імена табору</b> — розширення саме шукає за поширеними іменами (Jan, Josef, Iwan, Pierre…), бере нові імена зі знайдених записів і шукає далі, доки нових не залишиться</span></label></div>
- <div id="listWrap" hidden><div class="fields"><label>Список — по одному на рядок<textarea id="list" rows="8" placeholder="Kowalski&#10;Nowak&#10;Jan Kowalski&#10;Bloemist"></textarea></label></div>
-  <small>Кожен рядок — окремий пошук, як у полі пошуку на сайті (з варіантами написання). Можна прізвище, ім'я або «Ім'я Прізвище». Пізніше можна дописати нові рядки й натиснути «Почати / продовжити» в ту саму теку — уже знайдені не шукатимуться повторно.</small></div>
+ <div id="listWrap" hidden><div class="fields"><label>Список — по одному на рядок або через кому<textarea id="list" rows="8" placeholder="Kowalski&#10;Nowak&#10;Jan Kowalski&#10;Bloemist"></textarea></label></div>
+  <small>Кожне ім'я — окремий пошук; усі результати складаються в одну таблицю без повторів, а колонка FoundBy показує, за яким варіантом знайдено. Можна вставити список через кому: Petr, Peter, Piotr, Pierre… Кожне ім'я, як у полі пошуку на сайті (з варіантами написання). Можна прізвище, ім'я або «Ім'я Прізвище». Пізніше можна дописати нові рядки й натиснути «Почати / продовжити» в ту саму теку — уже знайдені не шукатимуться повторно.</small></div>
  <h2 style="margin-top:18px">Розділ архіву</h2>
  <div class="fields"><label>Де шукати: all або номер розділу<input id="target" type="text" value="all" placeholder="all"></label></div>
  <small id="targetHint">Відкрийте розділ на сайті й скопіюйте кінець адреси: collections.arolsen-archives.org/en/archive/<b>1-1-5</b> — Бухенвальд. Можна вставити всю адресу або числовий DescID (17648).</small>

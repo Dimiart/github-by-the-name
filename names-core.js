@@ -81,8 +81,8 @@ const NamesCore = (() => {
     await store.saveState(st);
     return { ...stats(), finished: !stopped() };
   }
-  // Список із текстового поля: по одному запиту на рядок (можна «Kowalski» або «Jan Kowalski»).
-  const parseList = text => [...new Map(String(text || '').split(/[\r\n;]+/).map(x => x.trim().replace(/\s+/g, ' ')).filter(Boolean).map(x => [norm(x), x])).values()];
+  // Список із текстового поля: розділювачі — новий рядок, кома або «;» (можна «Kowalski» або «Jan Kowalski»).
+  const parseList = text => [...new Map(String(text || '').split(/[\r\n;,]+/).map(x => x.trim().replace(/\s+/g, ' ')).filter(Boolean).map(x => [norm(x), x])).values()];
   return { SEEDS, COLS, parseList, key, hash, words, csvHeader, csvRows, run };
 })();
 if (typeof module !== 'undefined') module.exports = NamesCore;
