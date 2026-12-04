@@ -47,9 +47,12 @@ const NamesCore = (() => {
     if ((st.kind || 'names') !== kind) throw Error('Ця тека створена в іншому режимі збору — оберіть іншу теку.');
     st.version = 3;
     for (const s of terms || SEEDS) if (!(norm(s) in st.terms)) st.terms[norm(s)] = { term: s, status: 'todo' };
+    // «Мої імена»: шукаємо лише те, що зараз у списку. Прибрані зі списку рядки не шукаються (їхній прогрес лишається в state.json).
+    const active = terms ? new Set(terms.map(norm)) : null;
+    const list = () => Object.entries(st.terms).filter(([k]) => !active || active.has(k)).map(([, t]) => t);
     const seen = new Set(await store.loadSeen());
     const addTerms = p => { if (!snowball) return; for (const w of [...words(p.FirstName), ...(surnames ? [...words(p.LastName), ...words(p.MaidenName)] : [])]) if (!(norm(w) in st.terms)) st.terms[norm(w)] = { term: w, status: 'todo' }; };
-    const stats = () => { const all = Object.values(st.terms); const done = all.filter(t => t.status === 'done' || t.status === 'partial').length, failed = all.filter(t => t.status === 'error').length, partial = all.filter(t => t.status === 'partial').length; return { records: seen.size, done, failed, partial, left: all.length - done - failed }; };
+    const stats = () => { const all = list(); const done = all.filter(t => t.status === 'done' || t.status === 'partial').length, failed = all.filter(t => t.status === 'error').length, partial = all.filter(t => t.status === 'partial').length; return { records: seen.size, done, failed, partial, left: all.length - done - failed }; };
     log(`Уже зібрано записів: ${seen.size}; імен у черзі: ${stats().left}`); progress({ ...stats(), term: '' });
 
     const sec = ms => Math.round(ms / 1000);
@@ -165,7 +168,7 @@ const NamesCore = (() => {
     }
     let failsInRow = 0;
     while (!stopped()) {
-      const t = Object.values(st.terms).find(x => x.status === 'todo');
+      const t = list().find(x => x.status === 'todo');
       if (!t) break;
       if (!t.parts) { t.parts = [{ scope: root, title: '', status: 'todo', got: t.got || 0 }]; delete t.got; } // стан версії 2
       progress({ ...stats(), term: t.term });
