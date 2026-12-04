@@ -103,7 +103,7 @@ const NamesCore = (() => {
       let d = await api('GetValuesForAngular', { parentId: parent, lang: 'en', orderBy: 'SequenceNo', strSearch: '' });
       if (typeof d === 'string') try { d = JSON.parse(d); } catch { d = null; }
       const list = (Array.isArray(d) ? d.flat() : []).filter(x => x && x.id != null && String(x.id) !== parent && (x.ReportsTo == null || String(x.ReportsTo) === parent));
-      return [...new Map(list.map(x => [String(x.id), x])).values()].map(x => ({ scope: String(x.id), title: String(x.Text || x.Title || x.UrlID || x.id).trim(), status: 'todo' }));
+      return [...new Map(list.map(x => [String(x.id), x])).values()].map(x => ({ scope: String(x.id), title: String(x.Text || x.Title || x.UrlID || x.id).replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim(), status: 'todo' }));
     }
     async function split(t, p, why) {
       if (p.leaf) return false;
