@@ -32,7 +32,7 @@ const NamesCore = (() => {
   // api(method, body) → дані з «d»; store: loadState, saveState, loadSeen, append(rows, hashes)
   // terms — власний список імен/прізвищ (режим «Мої імена»): шукаються лише вони, без «сніжної кулі».
   // root порожній — пошук по всьому архіву.
-  async function run({ root, api, store, log = () => {}, stopped = () => false, surnames = false, terms = null, progress = () => {} }) {
+  async function run({ root, api, store, log = () => {}, stopped = () => false, surnames = false, terms = null, synonyms = true, progress = () => {} }) {
     root = String(root ?? '');
     const snowball = !terms;
     const kind = snowball ? 'names' : 'list';
@@ -51,7 +51,7 @@ const NamesCore = (() => {
     // Пошук на сервері важкий: відкриваємо його (BuildQuery + GetCount) і гортаємо по 1000.
     const open = async t => {
       const id = uid();
-      await api('BuildQueryGlobalForAngular', { uniqueId: id, lang: 'en', archiveIds: root ? [root] : [], strSearch: t.term, synSearch: true });
+      await api('BuildQueryGlobalForAngular', { uniqueId: id, lang: 'en', archiveIds: root ? [root] : [], strSearch: t.term, synSearch: !!synonyms });
       return { id, count: Number(await api('GetCount', { uniqueId: id, lang: 'en', searchType: 'person', useFilter: false })) || 0 };
     };
     const fatal = e => stopped() || /обмежив|Зупинено/.test(e?.message || '');

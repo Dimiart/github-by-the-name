@@ -3,7 +3,7 @@
 const $ = id => document.getElementById(id);
 const HOST = 'https://collections-server.arolsen-archives.org';
 const PAUSES = [2, 5, 10, 15]; // хв
-let base = null, running = false, stopping = false, next = 0, controller = null, errors = 0;
+let base = null, running = false, stopping = false, next = 0, errors = 0;
 
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 // Chrome сповільнює таймери прихованих вкладок, тому чекаємо до моменту часу, а не рахуємо секунди.
@@ -17,27 +17,68 @@ function log(m) {
 const status = s => { $('status').textContent = s; };
 
 class Halt extends Error {}
+// --- Запити через вкладку сайту ---
+// Сервер віддає сторінки результатів лише в сесії сайту (cookie). Запити прямо з розширення
+// він не пов'язує з сесією: рахує записи, але сторінки повертає порожніми. Тому кожен запит
+// виконується всередині відкритої вкладки collections.arolsen-archives.org — так само, як сам сайт.
+const SITE = 'https://collections.arolsen-archives.org/';
+let siteTab = null;
+const waitLoaded = id => new Promise((resolve, reject) => {
+  const done = () => { chrome.tabs.onUpdated.removeListener(on); clearTimeout(t); };
+  const on = (tid, info) => { if (tid === id && info.status === 'complete') { done(); resolve(); } };
+  const t = setTimeout(() => { done(); reject(Error('Вкладка сайту не завантажилась за 2 хв')); }, 120000);
+  chrome.tabs.onUpdated.addListener(on);
+  chrome.tabs.get(id).then(tab => { if (tab.status === 'complete') { done(); resolve(); } }, e => { done(); reject(e); });
+});
+async function ensureSiteTab() {
+  if (siteTab != null) { try { const t = await chrome.tabs.get(siteTab); if (t.url?.startsWith(SITE) && !t.discarded) return siteTab; } catch {} siteTab = null; }
+  const [found] = (await chrome.tabs.query({ url: SITE + '*' })).filter(t => !t.discarded);
+  if (found) { siteTab = found.id; await waitLoaded(siteTab); return siteTab; }
+  log('Відкриваю вкладку сайту Arolsen — не закривайте її, через неї йдуть запити');
+  siteTab = (await chrome.tabs.create({ url: SITE + 'en/search', active: false })).id;
+  await waitLoaded(siteTab);
+  return siteTab;
+}
+// Функція виконується в самій вкладці сайту (MAIN world) — з її cookie.
+function inPage(url, body, ms) {
+  return fetch(url, { method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json', Accept: 'application/json, text/plain, */*' }, body, signal: AbortSignal.timeout(ms) })
+    .then(async r => ({ status: r.status, text: r.ok ? await r.text() : '' }), e => ({ status: 0, error: e.name === 'TimeoutError' ? 'тайм-аут 5 хв' : (e.message || String(e)) }));
+}
+let stopWake = null;
+const stopSignal = () => new Promise(r => { stopWake = r; });
+async function request(method, body) {
+  const url = HOST + '/ITS-WS.asmx/' + method, json = JSON.stringify(body), ms = 300000;
+  if (!globalThis.chrome?.scripting) return inPage(url, json, ms); // поза розширенням (перевірка сторінки)
+  const tabId = await ensureSiteTab();
+  const run = chrome.scripting.executeScript({ target: { tabId }, world: 'MAIN', func: inPage, args: [url, json, ms] })
+    .then(([res]) => res?.result ?? { status: 0, error: 'вкладка сайту не відповіла' },
+          e => {
+            // Вкладку закрили, вона показує сторінку помилки або Chrome її вивантажив — перезавантажимо/відкриємо знову.
+            if (/error page/i.test(e.message)) chrome.tabs.reload(tabId).catch(() => {}); else siteTab = null;
+            return { status: 0, error: 'вкладка сайту: ' + e.message };
+          });
+  return Promise.race([run, stopSignal().then(() => ({ status: 0, stopped: true }))]);
+}
 async function api(method, body) {
   for (let fail = 0; ; fail++) {
     if (stopping) throw new Halt('Зупинено');
     await sleepUntil(next);
     if (stopping) throw new Halt('Зупинено');
-    controller = new AbortController(); const timer = setTimeout(() => controller.abort(), 300000);
     try {
-      // credentials: 'include' — сервер тримає результат пошуку в сесії (cookie).
-      const r = await fetch(HOST + '/ITS-WS.asmx/' + method, { method: 'POST', credentials: 'include', redirect: 'error', headers: { 'Content-Type': 'application/json', Accept: 'application/json, text/plain, */*' }, body: JSON.stringify(body), signal: controller.signal });
+      const r = await request(method, body);
+      if (r.stopped || stopping) throw new Halt('Зупинено');
       if ([401, 403, 429].includes(r.status)) throw new Halt('Сервер обмежив доступ: HTTP ' + r.status + '. Зупинено, щоб не отримати блокування. Спробуйте пізніше.');
-      if (!r.ok) throw Error('HTTP ' + r.status);
-      let d = (await r.json()).d; if (typeof d === 'string' && /^[\[{]/.test(d.trim())) d = JSON.parse(d); return d;
+      if (r.status !== 200) throw Error(r.error || 'HTTP ' + r.status);
+      let d = JSON.parse(r.text).d; if (typeof d === 'string' && /^[\[{]/.test(d.trim())) d = JSON.parse(d); return d;
     } catch (e) {
       if (e instanceof Halt) throw e;
       if (stopping) throw new Halt('Зупинено');
       errors++; $('errors').textContent = errors;
-      if (fail >= PAUSES.length) throw Error(method + ': ' + (e.name === 'AbortError' ? 'тайм-аут' : e.message) + ' — сервер не відновився після всіх пауз');
-      log(`${method}: ${e.name === 'AbortError' ? 'тайм-аут 5 хв' : e.message}. Пауза ${PAUSES[fail]} хв`);
+      if (fail >= PAUSES.length) throw Error(method + ': ' + e.message + ' — сервер не відновився після всіх пауз');
+      log(`${method}: ${e.message}. Пауза ${PAUSES[fail]} хв`);
       status(`Сервер не відповідає — пауза ${PAUSES[fail]} хв, потім продовження`);
       await sleepUntil(Date.now() + PAUSES[fail] * 60000);
-    } finally { clearTimeout(timer); controller = null; next = Date.now() + Number($('gap').value) * 1000; }
+    } finally { next = Date.now() + Number($('gap').value) * 1000; }
   }
 }
 
@@ -59,7 +100,7 @@ $('pick').onclick = async () => {
   try { base = await window.showDirectoryPicker({ mode: 'readwrite', id: 'arolsen-names' }); $('folderLabel').textContent = 'Обрано теку: ' + base.name; }
   catch (e) { if (e.name !== 'AbortError') $('folderLabel').textContent = 'Не вдалося обрати теку: ' + e.message; }
 };
-$('stop').onclick = () => { stopping = true; controller?.abort(); status('Зупинка…'); log('Зупинка за запитом користувача'); };
+$('stop').onclick = () => { stopping = true; stopWake?.(); status('Зупинка…'); log('Зупинка за запитом користувача'); };
 window.addEventListener('beforeunload', e => { if (running) { e.preventDefault(); e.returnValue = ''; } });
 const kind = () => document.querySelector('input[name=kind]:checked').value;
 // Окреме значення розділу для кожного режиму: «Мої імена» — all, «Усі імена розділу» — 1-1-5.
@@ -89,7 +130,7 @@ $('run').onclick = async () => {
   if (running) return;
   if (!base) { status('Спершу оберіть теку (крок 2).'); return; }
   running = true; stopping = false; errors = 0; $('errors').textContent = 0;
-  $('run').disabled = true; $('stop').disabled = false; $('pick').disabled = true; $('target').disabled = true; $('surnames').disabled = true; $('list').disabled = true; for (const r of document.querySelectorAll('input[name=kind]')) r.disabled = true;
+  $('run').disabled = true; $('stop').disabled = false; $('pick').disabled = true; $('target').disabled = true; $('surnames').disabled = true; $('list').disabled = true; $('synonyms').disabled = true; for (const r of document.querySelectorAll('input[name=kind]')) r.disabled = true;
   try {
     if ((await base.requestPermission({ mode: 'readwrite' })) !== 'granted') throw Error('Немає дозволу на запис у теку');
     const list = kind() === 'list', terms = list ? NamesCore.parseList($('list').value) : null;
@@ -121,13 +162,13 @@ $('run').onclick = async () => {
       },
     };
     const progress = p => { $('records').textContent = p.records.toLocaleString('uk-UA'); $('done').textContent = p.done; $('left').textContent = p.left; if (p.term) status('Шукаю: ' + p.term); };
-    const r = await NamesCore.run({ root, api, store, log, stopped: () => stopping, surnames: $('surnames').checked, terms, progress });
+    const r = await NamesCore.run({ root, api, store, log, stopped: () => stopping, surnames: $('surnames').checked, terms, synonyms: list ? $('synonyms').checked : true, progress });
     const msg = r.finished ? `Готово: ${list ? 'усі рядки списку перевірено' : 'нових імен не залишилось'}. Записів: ${r.records}. Файл Persons.csv у теці ${dir.name}.` + (r.failed ? ` Не вдалося перевірити імен: ${r.failed} — натисніть «Почати / продовжити» ще раз пізніше.` : '') + (r.partial ? ` Частково отримано імен: ${r.partial} — натисніть «Почати / продовжити» ще раз, щоб дозібрати.` : '') : `Зупинено. Зібрано записів: ${r.records}. Натисніть «Почати / продовжити», щоб продовжити.`;
     log(msg); status(msg);
   } catch (e) {
     const msg = e instanceof Halt && stopping ? 'Зупинено. Натисніть «Почати / продовжити», щоб продовжити.' : 'Помилка: ' + e.message;
     log(msg); status(msg);
   } finally {
-    running = false; $('run').disabled = false; $('stop').disabled = true; $('pick').disabled = false; $('target').disabled = false; $('surnames').disabled = false; $('list').disabled = false; for (const r of document.querySelectorAll('input[name=kind]')) r.disabled = false;
+    running = false; $('run').disabled = false; $('stop').disabled = true; $('pick').disabled = false; $('target').disabled = false; $('surnames').disabled = false; $('list').disabled = false; $('synonyms').disabled = false; for (const r of document.querySelectorAll('input[name=kind]')) r.disabled = false;
   }
 };
