@@ -22,7 +22,7 @@ class Halt extends Error {}
 // він не пов'язує з сесією: рахує записи, але сторінки повертає порожніми. Тому кожен запит
 // виконується всередині відкритої вкладки collections.arolsen-archives.org — так само, як сам сайт.
 const SITE = 'https://collections.arolsen-archives.org/';
-let siteTab = null;
+let siteTab = null, loggedTab = null;
 const waitLoaded = id => new Promise((resolve, reject) => {
   const done = () => { chrome.tabs.onUpdated.removeListener(on); clearTimeout(t); };
   const on = (tid, info) => { if (tid === id && info.status === 'complete') { done(); resolve(); } };
@@ -41,8 +41,9 @@ async function ensureSiteTab() {
 }
 // Функція виконується в самій вкладці сайту (MAIN world) — з її cookie.
 function inPage(url, body, ms) {
+  const t0 = performance.now();
   return fetch(url, { method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json', Accept: 'application/json, text/plain, */*' }, body, signal: AbortSignal.timeout(ms) })
-    .then(async r => ({ status: r.status, text: r.ok ? await r.text() : '' }), e => ({ status: 0, error: e.name === 'TimeoutError' ? 'тайм-аут 5 хв' : (e.message || String(e)) }));
+    .then(async r => ({ status: r.status, text: r.ok ? await r.text() : await r.text().catch(() => ''), ms: performance.now() - t0 }), e => ({ status: 0, error: e.name === 'TimeoutError' ? 'тайм-аут 5 хв' : (e.message || String(e)) }));
 }
 let stopWake = null;
 const stopSignal = () => new Promise(r => { stopWake = r; });
@@ -50,6 +51,7 @@ async function request(method, body) {
   const url = HOST + '/ITS-WS.asmx/' + method, json = JSON.stringify(body), ms = 300000;
   if (!globalThis.chrome?.scripting) return inPage(url, json, ms); // поза розширенням (перевірка сторінки)
   const tabId = await ensureSiteTab();
+  if (tabId !== loggedTab) { loggedTab = tabId; chrome.tabs.get(tabId).then(t => log(`  Запити через вкладку: ${t.url}`)).catch(() => {}); }
   const run = chrome.scripting.executeScript({ target: { tabId }, world: 'MAIN', func: inPage, args: [url, json, ms] })
     .then(([res]) => res?.result ?? { status: 0, error: 'вкладка сайту не відповіла' },
           e => {
@@ -68,8 +70,12 @@ async function api(method, body) {
       const r = await request(method, body);
       if (r.stopped || stopping) throw new Halt('Зупинено');
       if ([401, 403, 429].includes(r.status)) throw new Halt('Сервер обмежив доступ: HTTP ' + r.status + '. Зупинено, щоб не отримати блокування. Спробуйте пізніше.');
-      if (r.status !== 200) throw Error(r.error || 'HTTP ' + r.status);
-      let d = JSON.parse(r.text).d; if (typeof d === 'string' && /^[\[{]/.test(d.trim())) d = JSON.parse(d); return d;
+      if (r.status !== 200) throw Error((r.error || 'HTTP ' + r.status) + (r.text ? ': ' + r.text.slice(0, 200) : ''));
+      let d = JSON.parse(r.text).d; if (typeof d === 'string' && /^[\[{]/.test(d.trim())) d = JSON.parse(d);
+      // Діагностика: що саме відповів сервер, коли сторінка або лічильник порожні.
+      if ((method === 'GetPersonList' && !(Array.isArray(d) && d.length)) || (method === 'GetCount' && !Number(d)))
+        log(`  [діагностика] ${method} ${JSON.stringify(body)} → HTTP ${r.status}, ${r.text.length} байт: ${r.text.slice(0, 300)}${r.ms != null ? `; ${Math.round(r.ms / 1000)} с` : ''}`);
+      return d;
     } catch (e) {
       if (e instanceof Halt) throw e;
       if (stopping) throw new Halt('Зупинено');
@@ -146,7 +152,7 @@ $('run').onclick = async () => {
     const folder = (list ? 'Arolsen_Search_' + (root || 'all') : 'Arolsen_Names_' + root);
     const dir = base.name === folder ? base : await base.getDirectoryHandle(folder, { create: true });
     logFile = await dir.getFileHandle('log.txt', { create: true });
-    log(`Версія розширення ${globalThis.chrome?.runtime?.getManifest?.().version ?? '?'}; запити йдуть через вкладку сайту Arolsen`);
+    log(`Версія розширення ${globalThis.chrome?.runtime?.getManifest?.().version ?? '?'}; запити йдуть через вкладку сайту Arolsen; варіанти написання: ${list ? ($('synonyms').checked ? 'так' : 'ні') : 'так'}`);
     log((root ? `Розділ ${t} → DescID ${root}${info?.Title ? ' — ' + info.Title : ''}` : 'Пошук по всьому архіву') + (list ? `; мій список: ${terms.length}` : '') + `; тека ${dir.name}`);
     if (info) await writeText(dir, 'section_info.json', JSON.stringify(info, null, 1));
     const csv = await dir.getFileHandle('Persons.csv', { create: true });
