@@ -87,16 +87,9 @@ const NamesCore = (() => {
         await pause(retryPause); if (stopped()) throw new Slow('Зупинено');
       }
     }
-    async function getPage(t, p, q, n) {
-      if (n !== 1 || st.mode) return fetchPage(t, p, q, st.mode === 'page' ? n : n * 1000);
-      // rowNum — зсув (0, 1000…) чи номер сторінки (0, 1…)? Перевіряємо за Counter.
-      const a = await fetchPage(t, p, q, 1000);
-      if (a.rows.length && Number(a.rows[0].Counter) === 1000) { st.mode = 'offset'; log('Гортання сторінок: offset'); return a; }
-      const b = await fetchPage(t, p, q, 1);
-      if (b.rows.length && Number(b.rows[0].Counter) === 1000) { st.mode = 'page'; log('Гортання сторінок: page'); return b; }
-      if (!a.rows.length && !b.rows.length) return b; // обидві порожні — схоже, сервер «забув» пошук; нижче відкриємо заново
-      throw Error('Не вдалося визначити, як гортати сторінки (Counter=' + (b.rows[0] ?? a.rows[0])?.Counter + ')');
-    }
+    // rowNum — зсув у результатах (0, 1000, 2000…). Перевірено на сервері: rowNum 50000 у пошуку зі 135 тис.
+    // записів віддає записи з середини алфавіту. Поле Counter для цього не придатне (на сторінках не з початку воно 0).
+    const getPage = (t, p, q, n) => fetchPage(t, p, q, n * 1000);
     // Підрозділи архіву (як у дереві «Browse archive»).
     async function children(scope) {
       const parent = scope || '-1';
@@ -192,7 +185,7 @@ const NamesCore = (() => {
         progress({ ...s, term: '' });
         if (snowball && s.done >= 8 && s.records === 0) throw Error('Перші 8 поширених імен не дали жодного запису. Схоже, сервер не прийняв сесію або змінився формат фільтра. Перевірте пошук на сайті.');
       } catch (e) {
-        if (fatal(e) || /Перші 8|гортати сторінки/.test(e?.message || '')) throw e;
+        if (fatal(e) || /Перші 8/.test(e?.message || '')) throw e;
         // Одне ім'я не вдалося навіть після пауз — не зупиняємо весь список (зроблені розділи збережено).
         t.status = 'error'; t.error = e.message; failsInRow++;
         await store.saveState(st);
