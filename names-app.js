@@ -146,6 +146,7 @@ $('run').onclick = async () => {
     const folder = (list ? 'Arolsen_Search_' + (root || 'all') : 'Arolsen_Names_' + root);
     const dir = base.name === folder ? base : await base.getDirectoryHandle(folder, { create: true });
     logFile = await dir.getFileHandle('log.txt', { create: true });
+    log(`Версія розширення ${globalThis.chrome?.runtime?.getManifest?.().version ?? '?'}; запити йдуть через вкладку сайту Arolsen`);
     log((root ? `Розділ ${t} → DescID ${root}${info?.Title ? ' — ' + info.Title : ''}` : 'Пошук по всьому архіву') + (list ? `; мій список: ${terms.length}` : '') + `; тека ${dir.name}`);
     if (info) await writeText(dir, 'section_info.json', JSON.stringify(info, null, 1));
     const csv = await dir.getFileHandle('Persons.csv', { create: true });
